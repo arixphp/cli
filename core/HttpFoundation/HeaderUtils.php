@@ -176,7 +176,7 @@ class HeaderUtils
         }
 
         // filenameFallback is not ASCII.
-        if (!preg_match('/^[\x20-\x7e]*$/', $filenameFallback)) {
+        if (!preg_match('/^[\x20-\x7e]*$/D', $filenameFallback)) {
             throw new \InvalidArgumentException('The filename fallback must only contain ASCII characters.');
         }
 
@@ -229,6 +229,9 @@ class HeaderUtils
 
                 continue;
             }
+
+            // Preserve literal ampersands when a different separator is used.
+            $v = str_replace('&', '%26', $v);
 
             if (false === $i = strpos($k, '[')) {
                 $q[] = bin2hex($k).$v;
