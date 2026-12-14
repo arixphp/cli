@@ -1,0 +1,111 @@
+name: Update Core Dependencies
+
+on:
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-core-dependencies
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, xml, xmlwriter, xmlreader, simplexml, fileinfo, iconv, curl, zip, phar
+          ini-values: phar.readonly=0
+          coverage: none
+          tools: composer:v2
+      - name: Update managed packages
+        id: update
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp composer.lock core/imports.json "$RUNNER_TEMP/"
+          php .github/core-update/run.php names "$RUNNER_TEMP" > "$RUNNER_TEMP/packages"
+          mapfile -t packages < "$RUNNER_TEMP/packages"
+          composer update "${packages[@]}" --with-all-dependencies --minimal-changes --prefer-dist --no-interaction --no-progress --no-scripts
+          php .github/core-update/run.php detect "$RUNNER_TEMP" . >> "$GITHUB_OUTPUT"
+      - name: Regenerate and verify core
+        if: steps.update.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer validate
+          composer check-platform-reqs
+          php source
+          git add -A core
+          first=$(git write-tree)
+          php source
+          git add -A core
+          test "$first" = "$(git write-tree)"
+          composer dump-autoload --no-scripts
+          php arix core:package
+          php arix core:package --check
+          git add -A
+          git diff --cached --no-renames --name-only -z | php .github/core-update/run.php verify "$RUNNER_TEMP" . > "$RUNNER_TEMP/summary.md"
+          git diff --cached --binary --no-renames > "$RUNNER_TEMP/core.patch"
+          php vendor/bin/pest
+          php vendor/bin/pint --test
+          git diff --exit-code --quiet
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.update.outputs.changed == 'true'
+        with:
+          name: core-update
+          path: ${{ runner.temp }}/core.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: core-update
+          path: ${{ runner.temp }}/candidate
+      - name: Check staged paths and bundle without executing candidate code
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp composer.lock core/imports.json "$RUNNER_TEMP/"
+          git apply --cached "$RUNNER_TEMP/candidate/core.patch"
+          git diff --cached --no-renames --raw | awk '$2 != "100644" && $2 != "000000" { exit 1 }'
+          git checkout-index --all --prefix="$RUNNER_TEMP/tree/"
+          git diff --cached --no-renames --name-only -z | php .github/core-update/run.php verify "$RUNNER_TEMP" "$RUNNER_TEMP/tree" > "$RUNNER_TEMP/body.md"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: app
+        with:
+          client-id: ${{ vars.CORE_UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CORE_UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Create or refresh pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: bash .github/core-update/publish.sh
