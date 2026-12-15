@@ -411,7 +411,7 @@ checkout with production dependencies. That PHAR is shared by all native builds:
 | Linux x64 | `ubuntu-24.04` |
 | Linux ARM64 | `ubuntu-24.04-arm` |
 | macOS x64 | `macos-15-intel` |
-| macOS ARM64 | `macos-15` |
+| macOS ARM64 | `macos-26` |
 | Windows x64 | `windows-2022` |
 
 Unix distributions use `.tar.gz` and contain `arix`; Windows uses `.zip` and

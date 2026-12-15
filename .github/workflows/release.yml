@@ -143,7 +143,7 @@ jobs:
           - {target: linux-x64, platform: linux, arch: x64, runner: ubuntu-24.04}
           - {target: linux-arm64, platform: linux, arch: arm, runner: ubuntu-24.04-arm}
           - {target: macos-x64, platform: mac, arch: x64, runner: macos-15-intel}
-          - {target: macos-arm64, platform: mac, arch: arm, runner: macos-15}
+          - {target: macos-arm64, platform: mac, arch: arm, runner: macos-26}
           - {target: windows-x64, platform: windows, arch: x64, runner: windows-2022}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
