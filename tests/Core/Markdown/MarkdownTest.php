@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Core\Markdown;
 
+use Arix\Exceptions\CoreRuntimeException;
 use Arix\Markdown\DocumentReader;
 use Arix\Markdown\HeadingParser;
 use Arix\Markdown\Markdown;
 use Arix\Markdown\Yaml;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Tests\Support\TestApplication;
 
 class MarkdownTest extends TestCase
@@ -82,6 +82,7 @@ class MarkdownTest extends TestCase
 
         try {
             $markdown = new Markdown(new DocumentReader($directory));
+
             $this->assertSame('# Hello', $markdown->read('hello.md'));
             $this->assertSame('<h1>Hello</h1>', $markdown->parse('# Hello'));
             $this->assertSame('<h1>Hello</h1>', $markdown->html('hello.md'));
@@ -101,8 +102,9 @@ class MarkdownTest extends TestCase
         foreach (['read', 'html', 'render'] as $method) {
             try {
                 $markdown->{$method}('../outside.md');
+
                 $this->fail("{$method} accepted an invalid path");
-            } catch (RuntimeException $exception) {
+            } catch (CoreRuntimeException $exception) {
                 $this->assertSame('Invalid Markdown document name.', $exception->getMessage());
             }
         }
@@ -112,6 +114,7 @@ class MarkdownTest extends TestCase
     public function it_renders_markdown_in_safe_mode(): void
     {
         $markdown = new Markdown(new DocumentReader(sys_get_temp_dir()));
+
         $this->assertSame('<h1>Hello</h1>', $markdown->parse('# Hello'));
         $this->assertStringNotContainsString('<script>', $markdown->parse('<script>alert(1)</script>'));
         $this->assertStringNotContainsString('href="javascript:', $markdown->parse('[link](javascript:alert)'));
@@ -125,6 +128,7 @@ class MarkdownTest extends TestCase
         $process = proc_open([PHP_BINARY, '-r', $program], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $output = stream_get_contents($pipes[1]);
         $errors = stream_get_contents($pipes[2]);
+
         fclose($pipes[1]);
         fclose($pipes[2]);
 

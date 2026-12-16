@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Arix\Markdown;
 
-use RuntimeException;
+use Arix\Exceptions\CoreRuntimeException;
 
 use function in_array;
-use function is_array;
 
 class DocumentReader
 {
@@ -15,40 +14,134 @@ class DocumentReader
 
     public function read(string $name): string
     {
-        if (! preg_match('~^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.md$~D', $name)) {
-            throw new RuntimeException('Invalid Markdown document name.');
+        $file = $this->documentPath($name);
+        $source = file_get_contents($file);
+
+        if ($source === false) {
+            throw new CoreRuntimeException('Cannot read Markdown document.');
         }
 
-        $root = realpath($this->directory);
+        return $source;
+    }
 
-        if ($root === false || ! is_dir($root)) {
-            throw new RuntimeException('Content directory is missing.');
+    public function header(string $name): string
+    {
+
+        return $this->readHeader($this->documentPath($name));
+    }
+
+    /** @return iterable<string, string> */
+    public function headers(string $directory): iterable
+    {
+        try {
+            $path = $this->strictPath($directory);
+        } catch (DocumentNotFound) {
+
+            return;
         }
 
-        $path = $root;
+        if (! is_dir($path) || ($entries = scandir($path)) === false) {
+            throw new CoreRuntimeException('Markdown collection is not readable.');
+        }
+
+        foreach ($entries as $entry) {
+            $file = $path . DIRECTORY_SEPARATOR . $entry;
+
+            if (preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\.md\z/', $entry) && ! is_link($file) && is_file($file)) {
+                yield basename($entry, '.md') => $this->readHeader($file);
+            }
+        }
+    }
+
+    public function exists(string $name): bool
+    {
+        try {
+            $this->documentPath($name);
+        } catch (DocumentNotFound) {
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function documentPath(string $name): string
+    {
+        if (! preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.md\z~', $name)) {
+            throw new CoreRuntimeException('Invalid Markdown document name.');
+        }
+
+        $path = $this->strictPath($name);
+
+        if (! is_file($path) || ! is_readable($path)) {
+            throw new CoreRuntimeException('Markdown document is not readable.');
+        }
+
+        return $path;
+    }
+
+    private function strictPath(string $name): string
+    {
+        if (! preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:\.md)?\z~', $name)) {
+            throw new CoreRuntimeException('Invalid Markdown path.');
+        }
+
+        $path = $this->directory;
+
+        if (is_link(rtrim($path, DIRECTORY_SEPARATOR))) {
+            throw new CoreRuntimeException('Linked Markdown paths are not supported.');
+        }
+
+        if (! is_dir($path)) {
+            throw new DocumentNotFound('Content directory is missing.');
+        }
 
         foreach (explode('/', $name) as $segment) {
-            $entries = is_dir($path) ? scandir($path) : false;
+            if (! is_dir($path) || ($entries = scandir($path)) === false) {
+                throw new CoreRuntimeException('Markdown directory is not readable.');
+            }
 
-            if (! is_array($entries) || ! in_array($segment, $entries, true)) {
-                throw new RuntimeException('Markdown document is missing.');
+            if (! in_array($segment, $entries, true)) {
+                throw new DocumentNotFound('Markdown document is missing.');
             }
 
             $path .= DIRECTORY_SEPARATOR . $segment;
+
+            if (is_link($path)) {
+                throw new CoreRuntimeException('Linked Markdown paths are not supported.');
+            }
         }
 
-        $file = realpath($path);
+        return $path;
+    }
 
-        if ($file === false || ! str_starts_with($file, $root . DIRECTORY_SEPARATOR) || ! is_file($file) || ! is_readable($file)) {
-            throw new RuntimeException('Markdown document is not readable.');
+    private function readHeader(string $path): string
+    {
+        $stream = fopen($path, 'rb');
+
+        if ($stream === false) {
+            throw new CoreRuntimeException('Cannot read Markdown document.');
         }
 
-        $content = file_get_contents($file);
+        try {
+            $header = fgets($stream, 6);
 
-        if ($content === false) {
-            throw new RuntimeException('Cannot read Markdown document.');
+            if ($header !== "---\n" && $header !== "---\r\n") {
+
+                return '';
+            }
+
+            while (($line = fgets($stream)) !== false) {
+                $header .= $line;
+
+                if ($line === "---\n" || $line === "---\r\n" || $line === '---') {
+                    break;
+                }
+            }
+
+            return $header;
+        } finally {
+            fclose($stream);
         }
-
-        return $content;
     }
 }

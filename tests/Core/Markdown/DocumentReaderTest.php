@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Core\Markdown;
 
+use Arix\Exceptions\CoreRuntimeException;
 use Arix\Markdown\DocumentReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 
 class DocumentReaderTest extends TestCase
 {
@@ -18,7 +18,7 @@ class DocumentReaderTest extends TestCase
         $root = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'tests' . DIRECTORY_SEPARATOR . 'fixtures';
         $reader = new DocumentReader($root);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(CoreRuntimeException::class);
         $reader->read('../secret.md');
     }
 
@@ -30,7 +30,11 @@ class DocumentReaderTest extends TestCase
         file_put_contents($root . DIRECTORY_SEPARATOR . $name, '# Hello');
 
         try {
-            $this->assertSame('# Hello', new DocumentReader($root)->read($name));
+            $reader = new DocumentReader($root);
+
+            $this->assertSame('# Hello', $reader->read($name));
+            $this->assertFalse($reader->exists(strtoupper(basename($name, '.md')) . '.md'));
+            $this->assertFalse($reader->exists("missing-{$name}"));
         } finally {
             unlink($root . DIRECTORY_SEPARATOR . $name);
         }
@@ -40,7 +44,7 @@ class DocumentReaderTest extends TestCase
     #[DataProvider('invalidNames')]
     public function it_rejects_invalid_names(string $name): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(CoreRuntimeException::class);
         new DocumentReader(realpath(sys_get_temp_dir()))->read($name);
     }
 
@@ -50,20 +54,29 @@ class DocumentReaderTest extends TestCase
     }
 
     #[Test]
-    public function it_reads_a_document_through_a_linked_root(): void
+    public function it_rejects_a_linked_root(): void
     {
         $root = realpath(sys_get_temp_dir());
         $name = 'arix-markdown-link-' . bin2hex(random_bytes(8)) . '.md';
         $directory = $root . DIRECTORY_SEPARATOR . 'arix-markdown-' . bin2hex(random_bytes(8));
         $link = "{$directory}-link";
+
         mkdir($directory);
         file_put_contents($directory . DIRECTORY_SEPARATOR . $name, 'content');
-        symlink($directory, $link);
 
         try {
-            $this->assertSame('content', new DocumentReader($link)->read($name));
+            if (! @symlink($directory, $link)) {
+                $this->markTestSkipped('Cannot create symbolic links on this system.');
+            }
+
+            $this->expectException(CoreRuntimeException::class);
+            $this->expectExceptionMessageIsOrContains('Linked Markdown paths are not supported.');
+            new DocumentReader($link . DIRECTORY_SEPARATOR)->read($name);
         } finally {
-            unlink($link);
+            if (is_link($link)) {
+                unlink($link);
+            }
+
             unlink($directory . DIRECTORY_SEPARATOR . $name);
             rmdir($directory);
         }
