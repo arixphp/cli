@@ -170,7 +170,6 @@ class ClientTest extends TestCase
 
     public static function ambiguousUrls(): array
     {
-
         return [
             ['http://api%31.test/', []],
             ["https://api\u{FF11}.test/", []],

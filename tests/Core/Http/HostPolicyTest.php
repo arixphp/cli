@@ -24,7 +24,6 @@ class HostPolicyTest extends TestCase
 
     public static function ambiguousHosts(): array
     {
-
         return [
             'encoded digit' => ['api%31.test'],
             'fullwidth digit' => ["api\u{FF11}.test"],
