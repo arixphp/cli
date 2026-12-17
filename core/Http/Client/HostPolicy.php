@@ -18,6 +18,8 @@ use function ip2long;
 use function is_array;
 use function is_int;
 use function is_string;
+use function mb_check_encoding;
+use function str_contains;
 use function str_repeat;
 use function str_starts_with;
 use function strtolower;
@@ -88,6 +90,11 @@ class HostPolicy
 
         if (! is_string($host) || $host === '') {
             throw new InvalidArgumentException('The request URL must contain a host.');
+        }
+
+        // libcurl can decode or IDN-map the host and miss the validated DNS pin.
+        if (str_contains($host, '%') || ! mb_check_encoding($host, 'ASCII')) {
+            throw new InvalidArgumentException('The request host must be ASCII without percent signs.');
         }
 
         return strtolower(trim($host, '[]'));
