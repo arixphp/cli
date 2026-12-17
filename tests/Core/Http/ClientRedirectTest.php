@@ -10,6 +10,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 use Tests\Support\TestApplication;
 
+use function count;
+
 class ClientRedirectTest extends TestCase
 {
     #[Test]
@@ -129,6 +131,28 @@ class ClientRedirectTest extends TestCase
     public static function unsupportedLocations(): array
     {
         return [['next'], ['../next'], ['?page=2'], ['#fragment'], ['//other.test/path']];
+    }
+
+    #[Test]
+    #[DataProvider('ambiguousLocations')]
+    public function it_stops_before_sending_to_an_ambiguous_redirect_host(array $responses): void
+    {
+        $result = $this->runScenario(['url' => 'https://service.test/start', 'responses' => $responses]);
+
+        $this->assertSame('The request host must be ASCII without percent signs.', $result['error']);
+        $this->assertCount(count($responses), $result['sent']);
+    }
+
+    public static function ambiguousLocations(): array
+    {
+
+        return [
+            'first hop' => [[['status' => 302, 'location' => 'https://api%31.test/']]],
+            'later hop' => [[
+                ['status' => 301, 'location' => '/next%20step'],
+                ['status' => 307, 'location' => "https://api\u{FF11}.test/"],
+            ]],
+        ];
     }
 
     /** @return array<string, mixed> */

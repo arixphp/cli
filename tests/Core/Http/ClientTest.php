@@ -159,6 +159,26 @@ class ClientTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('ambiguousUrls')]
+    public function it_rejects_ambiguous_hosts_even_when_explicitly_allowed(string $url, array $hosts): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('The request host must be ASCII without percent signs.');
+
+        Http::create()->withAllowedHosts($hosts)->get($url);
+    }
+
+    public static function ambiguousUrls(): array
+    {
+        return [
+            ['http://api%31.test/', []],
+            ["https://api\u{FF11}.test/", []],
+            ['https://api%31.test/', ['api%31.test']],
+            ["http://api\u{FF11}.test/", ["api\u{FF11}.test"]],
+        ];
+    }
+
+    #[Test]
     public function it_refuses_a_host_outside_the_allowlist(): void
     {
         $this->expectException(InvalidArgumentException::class);

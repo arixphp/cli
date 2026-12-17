@@ -41,7 +41,7 @@ $status = null;
 
 try {
     $status = $client->post($scenario['url'], ['payload' => 'fixture'])->status();
-} catch (HttpClientException $exception) {
+} catch (HttpClientException|InvalidArgumentException $exception) {
     $error = $exception->getMessage();
 }
 
